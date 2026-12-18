@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Dual build: net472 for RimWorld 1.6 (Unity/Mono), net10.0 for RimWorld 1.7
        (Waylith engine, .NET 10 CLR). One `dotnet build` produces both DLLs;
@@ -22,18 +22,35 @@
   <!-- Build output lands directly in each version's Assemblies folder -->
   <PropertyGroup Condition="'$(TargetFramework)' == 'net472'">
     <OutputPath>..\1.6\Assemblies\</OutputPath>
+    <!-- Separate obj folders: both targets build in parallel and would otherwise write the same obj\Debug\TattooMagic.dll -->
+    <IntermediateOutputPath>obj\$(Configuration)\net472\</IntermediateOutputPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <OutputPath>..\1.7\Assemblies\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)\net10.0\</IntermediateOutputPath>
     <!-- .NET Core builds emit a .deps.json; RimWorld doesn't need it -->
     <GenerateDependencyFile>false</GenerateDependencyFile>
   </PropertyGroup>
 
-  <ItemGroup>
-    <!-- Harmony, for patching game methods. Compile-time only: the Harmony
-         mod (a hard dependency in About.xml) supplies the right 0Harmony.dll
-         for each game version at runtime. -->
+  <!-- Harmony, for patching game methods. Compile-time only: the Harmony
+       mod (a hard dependency in About.xml) supplies 0Harmony.dll at runtime.
+       Each target must compile against the Harmony that game version loads:
+       a 1.7 build compiled against Harmony 2.x fails to load under the Harmony
+       mod's 3.0 (TypeLoadException on HarmonyLib.HarmonyPatch), and RimWorld
+       then disables every mod. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
     <PackageReference Include="Lib.Harmony" Version="2.3.*" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <!-- The Harmony mod's own 1.7 assembly. Override HarmonyModPath in
+         E:\RimWorldDev\Directory.Build.props if the Workshop folder moves. -->
+    <HarmonyModPath Condition="'$(HarmonyModPath)' == ''">$(RimWorldPath)\..\..\workshop\content\294100\2009463077</HarmonyModPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <Reference Include="0Harmony">
+      <HintPath>$(HarmonyModPath)\1.7\Assemblies\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
 
   <!-- Auto-references the game's own DLLs, per game version. If it can't find
@@ -66,6 +83,7 @@
       <TextureFiles Include="$(ProjectDir)..\Textures\**\*.*" />
       <PatchesFiles Include="$(ProjectDir)..\Patches\**\*.*" />
       <LanguagesFiles Include="$(ProjectDir)..\Languages\**\*.*" />
+      <PickleFiles Include="$(ProjectDir)..\Pickle\**\*.*" />
     </ItemGroup>
     <!-- A root-level Assemblies/ would load on every game version alongside the
          versioned DLL; remove any left over from the pre-dual-build layout. -->
@@ -78,6 +96,8 @@
     <Copy SourceFiles="@(TextureFiles)" DestinationFolder="$(ModPublishDir)\Textures\%(RecursiveDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(PatchesFiles)" DestinationFolder="$(ModPublishDir)\Patches\%(RecursiveDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(LanguagesFiles)" DestinationFolder="$(ModPublishDir)\Languages\%(RecursiveDir)" SkipUnchangedFiles="true" />
+    <!-- Pickle in-game tests: only the Pickle mod reads this folder; players never see it run. -->
+    <Copy SourceFiles="@(PickleFiles)" DestinationFolder="$(ModPublishDir)\Pickle\%(RecursiveDir)" SkipUnchangedFiles="true" />
   </Target>
 
 </Project>
