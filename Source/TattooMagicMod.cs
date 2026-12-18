@@ -9,7 +9,9 @@ namespace TattooMagic
         static TattooMagicMain()
         {
             var harmony = new Harmony("handle.tattoomagic");
-            harmony.PatchAll();
+            // Explicit assembly: Harmony 3.0 deprecates the no-argument PatchAll()
+            // (works on Harmony 2.x for the 1.6 build too).
+            harmony.PatchAll(typeof(TattooMagicMain).Assembly);
 
             // Reflection-target patch — can't be discovered by PatchAll()'s
             // attribute scan since CombatExtended.ProjectileCE only exists
